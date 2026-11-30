@@ -162,6 +162,17 @@ input[type="number"] { width: 4.5em; font-family: var(--mono); }
 .use { margin-top: 6px; max-width: 72ch; }
 .use summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--p2); width: fit-content; }
 .use summary:hover { text-decoration: underline; }
+.kit { margin-top: 6px; max-width: 72ch; }
+.kit summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--p2); width: fit-content; }
+.kit summary:hover { text-decoration: underline; }
+.kit h4 { margin: 10px 0 4px; font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.kit ul { list-style: none; margin: 0; padding: 0 0 0 4px; border-left: 3px solid var(--p2); }
+.kit li { display: flex; gap: 8px; align-items: flex-start; padding: 5px 8px; font-size: 13.5px; }
+.kit li input { margin-top: 3px; flex: none; }
+.kit li label { cursor: pointer; }
+.kit li .qty { white-space: nowrap; }
+.kit li small { display: block; color: var(--muted); font-size: 12.5px; }
+.kit li.done .kit-name { text-decoration: line-through; color: var(--muted); }
 .use p { margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid var(--p2); background: var(--card); font-size: 13.5px; color: var(--ink); }
 .views { margin-top: 6px; max-width: 72ch; }
 .views summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); width: fit-content; }
@@ -308,6 +319,7 @@ footer.foot p { max-width: 80ch; margin: 0 0 8px; }
 <script src="priority.js" charset="utf-8"></script>
 <script src="guide.js" charset="utf-8"></script>
 <script src="canada.js" charset="utf-8"></script>
+<script src="firstaid.js" charset="utf-8"></script>
 <script src="app.js" charset="utf-8"></script>
 <script>
 // Install the offline worker when served as a website (skipped inside sandboxed previews).

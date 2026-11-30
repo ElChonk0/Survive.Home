@@ -424,6 +424,29 @@ function altBlock(a, c) {
         </div>`;
 }
 
+// An item's packing list (e.g. the first aid kit). Each supply has its own checkmark, keyed "item/supply".
+const kitOpen = new Set();
+function kitBlock(id, groups) {
+  const rows = groups.flatMap(([, r]) => r);
+  const packed = rows.filter(([k]) => checks[`${id}/${k}`]).length;
+  return `
+      <details class="kit" data-kit="${id}" ${view.expand || kitOpen.has(id) ? "open" : ""}>
+        <summary>What goes in it: ${packed} of ${rows.length} packed</summary>
+        ${groups.map(([group, list]) => `
+        <h4>${esc(group)}</h4>
+        <ul>${list.map(([k, name, qty, note]) => `
+          <li class="${checks[`${id}/${k}`] ? "done" : ""}">
+            <input type="checkbox" id="kit-${id}-${k}" data-check="${id}/${k}" ${checks[`${id}/${k}`] ? "checked" : ""}>
+            <label for="kit-${id}-${k}"><span class="kit-name">${esc(name)}</span> <span class="qty">${esc(qty)}</span>${note ? `<small>${esc(note)}</small>` : ""}</label>
+          </li>`).join("")}
+        </ul>`).join("")}
+      </details>`;
+}
+document.addEventListener("toggle", (e) => {
+  const id = e.target.dataset?.kit;
+  if (id) e.target.open ? kitOpen.add(id) : kitOpen.delete(id);
+}, true);
+
 function itemRow(it, c, n) {
   const [pl, pc] = PRI[it.p];
   const d = DETAILS[it.id] || {};
@@ -447,6 +470,7 @@ function itemRow(it, c, n) {
         <ul>${views.map((v) => `<li>${extLink(v.by)}: ${esc(v.text)}</li>`).join("")}</ul>
       </details>` : "");
   const tier = RANK[it.id][0];
+  const kitHtml = d.kit ? kitBlock(it.id, d.kit(c)) : "";
   return `
   <li class="item ${checks[it.id] ? "done" : ""}" id="item-${it.id}">
     <input type="checkbox" id="chk-${it.id}" data-check="${it.id}" ${checks[it.id] ? "checked" : ""}>
@@ -456,7 +480,7 @@ function itemRow(it, c, n) {
         <span class="qty">${esc(qtyText(it, c))}</span>
       </div>
       ${why ? `<p class="why"><b>Why:</b> ${esc(why)}</p>` : ""}${viewsHtml}
-      ${use ? `<details class="use" ${view.expand ? "open" : ""}><summary>How &amp; when to use</summary><p>${esc(use)}</p></details>` : ""}
+      ${use ? `<details class="use" ${view.expand ? "open" : ""}><summary>How &amp; when to use</summary><p>${esc(use)}</p></details>` : ""}${kitHtml}
       <div class="meta"><span class="pri ${pc}">${pl}</span><span class="tier-tag" title="${esc(TIERS[tier - 1].name)}">Tier ${tier}</span>${basis ? `<span class="basis">${esc(basis)}</span>` : ""}<span class="srcs">${srcs}</span></div>
     </div>
   </li>`;
@@ -576,7 +600,11 @@ function copyList(btn) {
     if (!todo.length) continue;
     todo.sort(bySurvival);
     lines.push("", name.toUpperCase());
-    for (const it of todo) lines.push(U(`[ ] ${val(it.name, c)} — ${qtyText(it, c)}`));
+    for (const it of todo) {
+      lines.push(U(`[ ] ${val(it.name, c)} — ${qtyText(it, c)}`));
+      const kit = DETAILS[it.id]?.kit;
+      if (kit) for (const [, rows] of kit(c)) for (const [k, name, qty] of rows) if (!checks[`${it.id}/${k}`]) lines.push(U(`    [ ] ${name} — ${qty}`));
+    }
   }
   const text = lines.join("\n");
   const ok = () => { btn.textContent = "Copied"; setTimeout(() => (btn.textContent = "Copy shopping list"), 2000); };
