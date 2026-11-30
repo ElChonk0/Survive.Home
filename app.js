@@ -390,7 +390,7 @@ function renderGuide() {
               <label for="g-${it.id}" class="item-name">${esc(val(it.name, c))}</label>
               <span class="qty">${esc(qtyText(it, c))}</span>
             </div>
-            <p class="why">${esc(firstSentence(val(d.why || it.why || "", c)))}${hasAlt(it) ? ` <a href="#" class="see-alt" data-goto="${it.id}">Channels disagree, see the alternative</a>` : ""}</p>
+            <p class="why">${esc(firstSentence(val(d.why || it.why || "", c)))}${d.kit ? ` <a href="#" class="see-alt" data-goto="${it.id}" data-open="kit">Open the packing list</a>` : ""}${hasAlt(it) ? ` <a href="#" class="see-alt" data-goto="${it.id}">Channels disagree, see the alternative</a>` : ""}</p>
           </div>
         </li>`;
       }).join("")}</ul>
@@ -566,9 +566,10 @@ document.addEventListener("click", (e) => {
     document.getElementById("f-hidedone").checked = false;
     document.getElementById("f-essentials").checked = false;
     document.getElementById("f-disagree").checked = false;
+    if (link.dataset.open === "kit") kitOpen.add(link.dataset.goto);
     save(STORE_VIEW, view); showTab(); renderResults();
     const row = document.getElementById("item-" + link.dataset.goto);
-    row?.querySelector("details.alts")?.setAttribute("open", "");
+    if (link.dataset.open !== "kit") row?.querySelector("details.alts")?.setAttribute("open", "");
     row?.scrollIntoView({ block: "start" });
     return;
   }

@@ -1,6 +1,6 @@
 // Offline support: every app file is stored on first visit so the checklist opens with no signal.
 // Bump VERSION whenever any file below changes so phones pick up the new copy.
-const VERSION = "survive-home-v6";
+const VERSION = "survive-home-v7";
 const APP_FILES = [
   "./",
   "index.html",
@@ -15,6 +15,7 @@ const APP_FILES = [
   "guide.js",
   "canada.js",
   "firstaid.js",
+  "carkit.js",
   "app.js",
   "manifest.webmanifest",
   "icons/icon-192.png",
