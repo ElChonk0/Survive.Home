@@ -361,7 +361,73 @@ function renderResults() {
   }
   document.getElementById("list").innerHTML = out.join("") || `<p class="empty">Nothing matches these filters.</p>`;
   renderGuide();
+  renderKits(c, items);
 }
+
+/* ───────── kit tabs: one tab per packing list ───────── */
+
+const KIT_TABS = [["b-bag", "Go bag"], ["m-fak", "First aid"], ["v-kit", "Car kit"]];
+const kitTabs = (items) => {
+  const known = KIT_TABS.filter(([id]) => DETAILS[id]?.kit);
+  const more = ITEMS.filter((it) => DETAILS[it.id]?.kit && !known.some(([id]) => id === it.id)).map((it) => [it.id, it.name]);
+  return [...known, ...more].filter(([id]) => items.some((it) => it.id === id));
+};
+
+function renderKits(c, items) {
+  const tabs = kitTabs(items);
+  if (view.tab.startsWith("kit:") && !tabs.some(([id]) => "kit:" + id === view.tab)) view.tab = "guide";
+  document.getElementById("tabs").innerHTML = [["guide", "Start here"], ["list", "Full checklist"], ...tabs.map(([id, label]) => ["kit:" + id, label])]
+    .map(([t, label]) => `<button role="tab" data-tab="${t}" aria-selected="${t === view.tab}">${esc(label)}</button>`).join("");
+  const id = view.tab.startsWith("kit:") ? view.tab.slice(4) : "";
+  const it = id && items.find((x) => x.id === id);
+  document.getElementById("kits").innerHTML = it ? kitPage(it, c) : "";
+}
+
+function kitPage(it, c) {
+  const d = DETAILS[it.id];
+  const groups = d.kit(c);
+  const rows = groups.flatMap(([, r]) => r);
+  const packed = rows.filter(([k]) => checks[`${it.id}/${k}`]).length;
+  const why = val(d.why || it.why, c);
+  const use = val(d.use, c);
+  const basis = it.basis ? it.basis(c) : "";
+  return `
+    <section class="kit-page">
+      <header class="kit-head">
+        <div>
+          <h2>${esc(val(it.name, c))}</h2>
+          <p class="kit-qty"><span class="qty">${esc(qtyText(it, c))}</span>${basis ? ` · <span class="basis">${esc(basis)}</span>` : ""}</p>
+        </div>
+        <div class="kit-progress">
+          <span class="stat-v">${packed}<small> of ${rows.length} packed</small></span>
+          <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${rows.length}" aria-valuenow="${packed}"><i style="width:${rows.length ? (packed / rows.length) * 100 : 0}%"></i></span>
+        </div>
+      </header>
+      ${why ? `<p class="why"><b>Why:</b> ${esc(why)}</p>` : ""}
+      ${use ? `<details class="use"><summary>How &amp; when to use</summary><p>${esc(use)}</p></details>` : ""}
+      <div class="toolbar">
+        <label><input type="checkbox" data-check="${it.id}" ${checks[it.id] ? "checked" : ""}> Mark the whole kit done</label>
+        <label><input type="checkbox" id="f-kithide" ${view.kitHide ? "checked" : ""}> Hide packed</label>
+        <span class="spacer"></span>
+        <button class="btn solid" id="copy-kit" data-id="${it.id}">Copy what's left to pack</button>
+      </div>
+      <textarea id="copy-kit-fallback" hidden readonly aria-label="Kit shopping list text"></textarea>
+      <div class="kit kit-full">${kitGroups(it.id, groups, "kt", view.kitHide)}</div>
+      ${view.kitHide && packed === rows.length ? `<p class="empty">Everything is packed.</p>` : ""}
+    </section>`;
+}
+
+/* Scroll memory: each tab keeps its own position, saved as you scroll and when the app is backgrounded,
+ * so switching to a store app and back (which can reload an installed PWA) lands you where you were. */
+const STORE_POS = "prep-pos-v1";
+const pos = load(STORE_POS, {});
+let posTimer = 0;
+let restoring = true;
+const savePos = () => { if (!restoring) { pos[view.tab] = Math.round(scrollY); save(STORE_POS, pos); } };
+addEventListener("scroll", () => { clearTimeout(posTimer); posTimer = setTimeout(savePos, 250); }, { passive: true });
+addEventListener("pagehide", savePos);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") savePos(); });
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 
 /* ───────── start-here guide ───────── */
 
@@ -390,7 +456,7 @@ function renderGuide() {
               <label for="g-${it.id}" class="item-name">${esc(val(it.name, c))}</label>
               <span class="qty">${esc(qtyText(it, c))}</span>
             </div>
-            <p class="why">${esc(firstSentence(val(d.why || it.why || "", c)))}${d.kit ? ` <a href="#" class="see-alt" data-goto="${it.id}" data-open="kit">Open the packing list</a>` : ""}${hasAlt(it) ? ` <a href="#" class="see-alt" data-goto="${it.id}">Channels disagree, see the alternative</a>` : ""}</p>
+            <p class="why">${esc(firstSentence(val(d.why || it.why || "", c)))}${d.kit ? ` <a href="#" class="see-alt" data-kit-tab="${it.id}">Open the packing list</a>` : ""}${hasAlt(it) ? ` <a href="#" class="see-alt" data-goto="${it.id}">Channels disagree, see the alternative</a>` : ""}</p>
           </div>
         </li>`;
       }).join("")}</ul>
@@ -409,6 +475,9 @@ function showTab() {
   document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === view.tab)));
   document.getElementById("guide").hidden = view.tab !== "guide";
   document.getElementById("checklist").hidden = view.tab !== "list";
+  document.getElementById("kits").hidden = !view.tab.startsWith("kit:");
+  const sel = document.querySelector(`[data-tab="${view.tab}"]`), bar = document.getElementById("tabs");
+  if (sel && (sel.offsetLeft < bar.scrollLeft || sel.offsetLeft + sel.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = sel.offsetLeft - 16;
   document.querySelectorAll("[data-order]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.order === view.order)));
   document.querySelectorAll("[data-units]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.units === (view.units || "us"))));
   document.querySelectorAll("[data-u]").forEach((el) => { el.dataset.u ||= el.textContent; el.textContent = U(el.dataset.u); });
@@ -425,26 +494,33 @@ function altBlock(a, c) {
 }
 
 // An item's packing list (e.g. the first aid kit). Each supply has its own checkmark, keyed "item/supply".
-const kitOpen = new Set();
+const kitOpen = new Set(view.kitOpen || []);
+function kitGroups(id, groups, pre, hidePacked) {
+  return groups.map(([group, all]) => {
+    const list = hidePacked ? all.filter(([k]) => !checks[`${id}/${k}`]) : all;
+    return list.length ? `
+        <h4>${esc(group)}</h4>
+        <ul>${list.map(([k, name, qty, note]) => `
+          <li class="${checks[`${id}/${k}`] ? "done" : ""}">
+            <input type="checkbox" id="${pre}-${id}-${k}" data-check="${id}/${k}" ${checks[`${id}/${k}`] ? "checked" : ""}>
+            <label for="${pre}-${id}-${k}"><span class="kit-name">${esc(name)}</span> <span class="qty">${esc(qty)}</span>${note ? `<small>${esc(note)}</small>` : ""}</label>
+          </li>`).join("")}
+        </ul>` : "";
+  }).join("");
+}
 function kitBlock(id, groups) {
   const rows = groups.flatMap(([, r]) => r);
   const packed = rows.filter(([k]) => checks[`${id}/${k}`]).length;
   return `
       <details class="kit" data-kit="${id}" ${view.expand || kitOpen.has(id) ? "open" : ""}>
         <summary>What goes in it: ${packed} of ${rows.length} packed</summary>
-        ${groups.map(([group, list]) => `
-        <h4>${esc(group)}</h4>
-        <ul>${list.map(([k, name, qty, note]) => `
-          <li class="${checks[`${id}/${k}`] ? "done" : ""}">
-            <input type="checkbox" id="kit-${id}-${k}" data-check="${id}/${k}" ${checks[`${id}/${k}`] ? "checked" : ""}>
-            <label for="kit-${id}-${k}"><span class="kit-name">${esc(name)}</span> <span class="qty">${esc(qty)}</span>${note ? `<small>${esc(note)}</small>` : ""}</label>
-          </li>`).join("")}
-        </ul>`).join("")}
+        <p class="kit-tab-link"><a href="#" data-kit-tab="${id}">Open it in its own tab</a></p>
+        ${kitGroups(id, groups, "kit", false)}
       </details>`;
 }
 document.addEventListener("toggle", (e) => {
   const id = e.target.dataset?.kit;
-  if (id) e.target.open ? kitOpen.add(id) : kitOpen.delete(id);
+  if (id) { e.target.open ? kitOpen.add(id) : kitOpen.delete(id); view.kitOpen = [...kitOpen]; save(STORE_VIEW, view); }
 }, true);
 
 function itemRow(it, c, n) {
@@ -554,11 +630,22 @@ document.addEventListener("input", (e) => {
     case "f-hidedone": view.hideDone = t.checked; save(STORE_VIEW, view); return renderResults();
     case "f-expand": view.expand = t.checked; save(STORE_VIEW, view); return renderResults();
     case "f-disagree": view.disagree = t.checked; save(STORE_VIEW, view); return renderResults();
+    case "f-kithide": view.kitHide = t.checked; save(STORE_VIEW, view); return renderResults();
   }
   if (t.id.startsWith("pet-")) { hh.pets[t.id.slice(4)] = Math.max(0, +t.value || 0); return commit(false); }
 });
 
+function switchTab(tab, top) {
+  savePos();
+  view.tab = tab; save(STORE_VIEW, view);
+  if (tab.startsWith("kit:")) renderResults();
+  showTab();
+  scrollTo(0, top ? Math.min(scrollY, document.getElementById("tabs").getBoundingClientRect().top + scrollY - 8) : pos[tab] || 0);
+}
+
 document.addEventListener("click", (e) => {
+  const kitLink = e.target.closest("a[data-kit-tab]");
+  if (kitLink) { e.preventDefault(); return switchTab("kit:" + kitLink.dataset.kitTab, true); }
   const link = e.target.closest("a.see-alt");
   if (link) {
     e.preventDefault();
@@ -575,7 +662,7 @@ document.addEventListener("click", (e) => {
   }
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.tab) { view.tab = b.dataset.tab; save(STORE_VIEW, view); return showTab(); }
+  if (b.dataset.tab) return b.dataset.tab === view.tab ? undefined : switchTab(b.dataset.tab);
   if (b.dataset.order) { view.order = b.dataset.order; save(STORE_VIEW, view); showTab(); return renderResults(); }
   if (b.dataset.units) { view.units = b.dataset.units; save(STORE_VIEW, view); showTab(); return commit(true); }
   if (b.dataset.days) { hh.days = +b.dataset.days; return commit(true); }
@@ -588,7 +675,25 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (b.id === "copy-list") return copyList(b);
+  if (b.id === "copy-kit") return copyKit(b);
 });
+
+function copyKit(btn) {
+  const c = buildContext(hh);
+  const it = ITEMS.find((x) => x.id === btn.dataset.id);
+  const lines = [`${val(it.name, c)}: still to pack (${c.n} people)`];
+  for (const [group, rows] of DETAILS[it.id].kit(c)) {
+    const todo = rows.filter(([k]) => !checks[`${it.id}/${k}`]);
+    if (todo.length) lines.push("", group.toUpperCase(), ...todo.map(([, name, qty]) => U(`[ ] ${name} — ${qty}`)));
+  }
+  const text = lines.length > 1 ? lines.join("\n") : lines[0] + "\n\nEverything is packed.";
+  const label = btn.textContent;
+  navigator.clipboard.writeText(text).then(() => { btn.textContent = "Copied"; setTimeout(() => (btn.textContent = label), 2000); }, () => {
+    const ta = document.getElementById("copy-kit-fallback");
+    ta.hidden = false; ta.value = text; ta.select();
+    btn.textContent = "Select the text below and copy";
+  });
+}
 
 function copyList(btn) {
   const c = buildContext(hh);
@@ -623,3 +728,7 @@ document.getElementById("f-disagree").checked = !!view.disagree;
 renderHousehold();
 renderResults();
 showTab();
+// Restore after layout settles (fonts can shift heights), then start recording again.
+const restore = () => scrollTo(0, pos[view.tab] || 0);
+requestAnimationFrame(restore);
+(document.fonts?.ready || Promise.resolve()).then(() => { restore(); setTimeout(() => { restore(); restoring = false; }, 150); });
